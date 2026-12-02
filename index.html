@@ -31,6 +31,84 @@
         }
     </script>
     <style>
+        #login-screen {
+            background: linear-gradient(145deg, #060d18, #08131d 56%, #0a1922);
+        }
+
+        #petugas-portal > header,
+        #santri-portal > header {
+            background: rgba(255, 255, 255, .94);
+            border-bottom-color: #dbeafe;
+            box-shadow: 0 8px 24px rgba(30, 41, 59, .08);
+        }
+
+        #petugas-portal > header .text-white,
+        #santri-portal > header .text-white {
+            color: #172033 !important;
+        }
+
+        #petugas-portal > header .text-slate-400,
+        #santri-portal > header .text-slate-400 {
+            color: #64748b !important;
+        }
+
+        #petugas-portal > header .text-emerald-300,
+        #petugas-portal > header .text-emerald-400,
+        #santri-portal > header .text-emerald-300,
+        #santri-portal > header .text-emerald-400 {
+            color: #047857 !important;
+        }
+
+        #petugas-portal > header nav {
+            background: #f1f5f9;
+            border-color: #dbeafe;
+        }
+
+        #petugas-portal > header nav button:not(.bg-emerald-500) {
+            color: #475569;
+        }
+
+        #petugas-portal > header nav button:not(.bg-emerald-500):hover {
+            color: #172033;
+        }
+
+        #petugas-portal > header select {
+            background: #f8fafc;
+            border-color: #cbd5e1;
+            color: #334155;
+        }
+
+        #petugas-portal > header button[title="Pengaturan"] {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+            color: #475569;
+        }
+
+        #petugas-portal > header button[onclick="logout()"],
+        #santri-portal > header button[onclick="logout()"] {
+            background: #fff1f2;
+            border-color: #fecdd3;
+            color: #be123c;
+        }
+
+        #petugas-portal > header button[onclick="logout()"]:hover,
+        #santri-portal > header button[onclick="logout()"]:hover {
+            background: #ffe4e6;
+        }
+
+        #petugas-portal > nav {
+            background: rgba(255, 255, 255, .96);
+            border-color: #dbeafe;
+        }
+
+        #petugas-portal > nav .text-slate-400 {
+            color: #64748b;
+        }
+
+        #petugas-portal > nav .text-emerald-400 {
+            color: #047857;
+        }
+
         #pview-dashboard {
             padding: 1.25rem;
             border: 1px solid #dbeafe;
@@ -205,13 +283,13 @@
         }
     </style>
 </head>
-<body class="min-h-screen font-sans antialiased text-slate-100 bg-gradient-to-br from-[#060d18] via-[#08131d] to-[#0a1922] selection:bg-emerald-500/30 selection:text-emerald-200 overflow-x-hidden">
+<body class="min-h-screen font-sans antialiased text-slate-800 bg-gradient-to-br from-[#f8fafc] via-[#eff6ff] to-[#fdf2f8] selection:bg-emerald-500/20 selection:text-emerald-800 overflow-x-hidden">
 
     <!-- Ambient Emerald Glow Background Effects -->
     <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
-        <div class="absolute -top-32 left-1/2 -translate-x-1/2 w-[540px] h-[340px] rounded-full bg-emerald-500/10 blur-[120px]"></div>
-        <div class="absolute bottom-0 right-0 w-[450px] h-[450px] rounded-full bg-teal-500/10 blur-[130px]"></div>
-        <div class="absolute top-1/2 -left-24 w-[320px] h-[320px] rounded-full bg-emerald-600/5 blur-[100px]"></div>
+        <div class="absolute -top-32 left-1/2 -translate-x-1/2 w-[540px] h-[340px] rounded-full bg-emerald-300/20 blur-[120px]"></div>
+        <div class="absolute bottom-0 right-0 w-[450px] h-[450px] rounded-full bg-sky-300/20 blur-[130px]"></div>
+        <div class="absolute top-1/2 -left-24 w-[320px] h-[320px] rounded-full bg-orange-300/15 blur-[100px]"></div>
     </div>
 
     <!-- Toast Notification Container -->
