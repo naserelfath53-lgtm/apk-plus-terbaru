@@ -1,0 +1,243 @@
+create extension if not exists pgcrypto;
+
+create table if not exists public.institutions (
+    id uuid primary key default gen_random_uuid(),
+    name text not null check (length(trim(name)) > 0),
+    slug text not null unique check (slug = lower(slug) and slug ~ '^[a-z0-9][a-z0-9-]{1,48}$'),
+    created_at timestamptz not null default now()
+);
+
+create sequence if not exists public.institution_code_number_seq;
+
+do $$
+declare
+    sequence_called boolean;
+    highest_existing_number bigint;
+begin
+    select is_called into sequence_called
+    from public.institution_code_number_seq;
+
+    if not sequence_called then
+        select max((regexp_match(slug, '-([0-9]+)$'))[1]::bigint)
+        into highest_existing_number
+        from public.institutions
+        where slug ~ '-[0-9]+$';
+
+        if highest_existing_number is not null and highest_existing_number > 0 then
+            perform setval('public.institution_code_number_seq', highest_existing_number, true);
+        end if;
+    end if;
+end;
+$$;
+
+create or replace function public.generate_institution_slug(base_name text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    base_slug text;
+    serial_number bigint;
+    serial_suffix text;
+begin
+    base_slug := trim(both '-' from regexp_replace(lower(trim(coalesce(base_name, ''))), '[^a-z0-9]+', '-', 'g'));
+    if base_slug = '' then
+        base_slug := 'lembaga';
+    end if;
+
+    serial_number := nextval('public.institution_code_number_seq'::regclass);
+    serial_suffix := lpad(serial_number::text, greatest(6, length(serial_number::text)), '0');
+    base_slug := trim(both '-' from left(base_slug, 48 - length(serial_suffix)));
+    if base_slug = '' then
+        base_slug := 'lembaga';
+    end if;
+
+    return base_slug || '-' || serial_suffix;
+end;
+$$;
+
+revoke all on function public.generate_institution_slug(text) from public;
+grant execute on function public.generate_institution_slug(text) to service_role;
+
+create table if not exists public.institution_members (
+    institution_id uuid not null references public.institutions(id) on delete cascade,
+    user_id uuid not null references auth.users(id) on delete cascade,
+    username text not null check (username = lower(username) and username ~ '^[a-z0-9._]+$'),
+    display_name text not null check (length(trim(display_name)) > 0),
+    job_title text not null default 'Kasir/Pengelola',
+    access_role text not null default 'staff' check (access_role in ('institution_admin', 'staff')),
+    created_at timestamptz not null default now(),
+    primary key (institution_id, user_id)
+);
+
+create unique index if not exists institution_members_username_unique
+    on public.institution_members (institution_id, username);
+
+create table if not exists public.institution_data (
+    institution_id uuid primary key references public.institutions(id) on delete cascade,
+    data jsonb not null default '{"santri":[],"transactions":[],"rooms":[]}'::jsonb
+        check (jsonb_typeof(data) = 'object'),
+    revision bigint not null default 0,
+    updated_at timestamptz not null default now()
+);
+
+create table if not exists public.platform_admins (
+    user_id uuid primary key references auth.users(id) on delete cascade,
+    created_at timestamptz not null default now()
+);
+
+create table if not exists public.platform_bootstrap_claim (
+    singleton boolean primary key default true check (singleton),
+    claimed_at timestamptz not null default now()
+);
+
+create table if not exists public.institution_registration_requests (
+    id uuid primary key default gen_random_uuid(),
+    institution_name text not null check (length(trim(institution_name)) between 1 and 100),
+    admin_name text not null check (length(trim(admin_name)) between 1 and 100),
+    admin_username text not null check (admin_username = lower(admin_username) and admin_username ~ '^[a-z0-9._]{3,30}$'),
+    contact_number text not null check (contact_number ~ '^\+?[0-9][0-9 ()-]{5,23}$'),
+    status text not null default 'pending' check (status in ('pending', 'approved', 'activating', 'completed')),
+    institution_code_hash text,
+    institution_id uuid references public.institutions(id) on delete set null,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+create table if not exists public.staff_auth_map (
+    institution_id uuid not null,
+    user_id uuid not null,
+    username text not null check (username = lower(username)),
+    auth_email text not null unique,
+    created_at timestamptz not null default now(),
+    primary key (institution_id, username),
+    unique (institution_id, user_id),
+    foreign key (institution_id, user_id)
+        references public.institution_members(institution_id, user_id) on delete cascade
+);
+
+create table if not exists public.student_auth_map (
+    institution_id uuid not null references public.institutions(id) on delete cascade,
+    nis text not null check (nis = upper(nis)),
+    user_id uuid not null unique references auth.users(id) on delete cascade,
+    auth_email text not null unique,
+    created_at timestamptz not null default now(),
+    primary key (institution_id, nis)
+);
+
+create or replace function public.is_platform_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+    select exists (
+        select 1
+        from public.platform_admins
+        where user_id = (select auth.uid())
+    );
+$$;
+
+create or replace function public.is_institution_member(target_institution_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+    select public.is_platform_admin() or exists (
+        select 1
+        from public.institution_members
+        where institution_id = target_institution_id
+          and user_id = (select auth.uid())
+    );
+$$;
+
+revoke all on function public.is_platform_admin() from public;
+revoke all on function public.is_institution_member(uuid) from public;
+grant execute on function public.is_platform_admin() to authenticated;
+grant execute on function public.is_institution_member(uuid) to authenticated;
+
+alter table public.institutions enable row level security;
+alter table public.institution_members enable row level security;
+alter table public.institution_data enable row level security;
+alter table public.platform_admins enable row level security;
+alter table public.platform_bootstrap_claim enable row level security;
+alter table public.institution_registration_requests enable row level security;
+alter table public.staff_auth_map enable row level security;
+alter table public.student_auth_map enable row level security;
+revoke all on public.institution_registration_requests from anon, authenticated;
+
+drop policy if exists institutions_read_member on public.institutions;
+create policy institutions_read_member
+    on public.institutions
+    for select
+    to authenticated
+    using (public.is_institution_member(id));
+
+drop policy if exists members_read_same_institution on public.institution_members;
+create policy members_read_same_institution
+    on public.institution_members
+    for select
+    to authenticated
+    using (public.is_institution_member(institution_id));
+
+drop policy if exists institution_data_read_member on public.institution_data;
+create policy institution_data_read_member
+    on public.institution_data
+    for select
+    to authenticated
+    using (public.is_institution_member(institution_id));
+
+drop policy if exists institution_data_insert_member on public.institution_data;
+create policy institution_data_insert_member
+    on public.institution_data
+    for insert
+    to authenticated
+    with check (public.is_institution_member(institution_id));
+
+drop policy if exists institution_data_update_member on public.institution_data;
+create policy institution_data_update_member
+    on public.institution_data
+    for update
+    to authenticated
+    using (public.is_institution_member(institution_id))
+    with check (public.is_institution_member(institution_id));
+
+grant select on public.institutions, public.institution_members, public.institution_data to authenticated;
+grant insert, update on public.institution_data to authenticated;
+grant all on public.institutions, public.institution_members, public.institution_data,
+    public.platform_admins, public.platform_bootstrap_claim, public.institution_registration_requests, public.staff_auth_map,
+    public.student_auth_map to service_role;
+
+create or replace function public.claim_institution_registration(p_request_id uuid, p_institution_code_hash text)
+returns table (id uuid, institution_name text, admin_name text, admin_username text)
+language sql
+security definer
+set search_path = ''
+as $$
+    update public.institution_registration_requests as registration
+    set status = 'activating', updated_at = now()
+    where registration.id = p_request_id
+      and registration.status = 'approved'
+      and registration.institution_code_hash = p_institution_code_hash
+    returning registration.id, registration.institution_name, registration.admin_name, registration.admin_username;
+$$;
+
+create or replace function public.release_institution_registration(p_request_id uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+    update public.institution_registration_requests
+    set status = 'approved', updated_at = now()
+    where id = p_request_id and status = 'activating';
+$$;
+
+revoke all on function public.claim_institution_registration(uuid, text) from public;
+revoke all on function public.release_institution_registration(uuid) from public;
+grant execute on function public.claim_institution_registration(uuid, text) to service_role;
+grant execute on function public.release_institution_registration(uuid) to service_role;

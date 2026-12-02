@@ -1,0 +1,7 @@
+project_id = "apk-plus-terbaru"
+
+[functions.username-login]
+verify_jwt = false
+
+[functions.plus-admin]
+verify_jwt = false
