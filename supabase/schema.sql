@@ -105,6 +105,21 @@ create table if not exists public.institution_registration_requests (
     updated_at timestamptz not null default now()
 );
 
+create table if not exists public.app_feedback (
+    id uuid primary key default gen_random_uuid(),
+    institution_id uuid not null references public.institutions(id) on delete cascade,
+    institution_name text not null,
+    submitted_by uuid not null references auth.users(id) on delete cascade,
+    reporter_name text not null,
+    reporter_role text not null,
+    category text not null check (category in ('Bug / Error', 'Kemudahan Penggunaan', 'Permintaan Fitur', 'Lainnya')),
+    message text not null check (length(trim(message)) between 10 and 2000),
+    created_at timestamptz not null default now()
+);
+
+create index if not exists app_feedback_created_at_idx
+    on public.app_feedback (created_at desc);
+
 create table if not exists public.staff_auth_map (
     institution_id uuid not null,
     user_id uuid not null,
@@ -160,15 +175,134 @@ revoke all on function public.is_institution_member(uuid) from public;
 grant execute on function public.is_platform_admin() to authenticated;
 grant execute on function public.is_institution_member(uuid) to authenticated;
 
+create or replace function public.submit_app_feedback(
+    p_institution_id uuid,
+    p_category text,
+    p_message text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    caller_id uuid := auth.uid();
+    institution_label text;
+    reporter_label text;
+    reporter_type text;
+    student_nis text;
+    recent_count integer;
+    feedback_id uuid;
+begin
+    if caller_id is null then
+        raise exception 'Silakan masuk ke akun aplikasi terlebih dahulu.';
+    end if;
+
+    if p_category not in ('Bug / Error', 'Kemudahan Penggunaan', 'Permintaan Fitur', 'Lainnya') then
+        raise exception 'Kategori saran tidak valid.';
+    end if;
+
+    if length(trim(coalesce(p_message, ''))) not between 10 and 2000 then
+        raise exception 'Saran harus berisi 10 sampai 2000 karakter.';
+    end if;
+
+    select institution.name
+    into institution_label
+    from public.institutions as institution
+    where institution.id = p_institution_id;
+
+    if not found then
+        raise exception 'Lembaga tidak ditemukan.';
+    end if;
+
+    select member.display_name
+    into reporter_label
+    from public.institution_members as member
+    where member.institution_id = p_institution_id
+      and member.user_id = caller_id;
+
+    if found then
+        reporter_type := 'Petugas';
+    elsif public.is_platform_admin() then
+        reporter_label := 'Super Admin';
+        reporter_type := 'Super Admin';
+    else
+        select student_mapping.nis
+        into student_nis
+        from public.student_auth_map as student_mapping
+        where student_mapping.institution_id = p_institution_id
+          and student_mapping.user_id = caller_id;
+
+        if not found then
+            raise exception 'Akun tidak terdaftar pada lembaga ini.';
+        end if;
+
+        select student->>'name'
+        into reporter_label
+        from public.institution_data as institution_data
+        cross join lateral jsonb_array_elements(
+            case
+                when jsonb_typeof(institution_data.data->'santri') = 'array'
+                    then institution_data.data->'santri'
+                else '[]'::jsonb
+            end
+        ) as students(student)
+        where institution_data.institution_id = p_institution_id
+          and student->>'nis' = student_nis
+        limit 1;
+
+        reporter_label := coalesce(reporter_label, student_nis);
+        reporter_type := 'Santri / Wali';
+    end if;
+
+    select count(*)::integer
+    into recent_count
+    from public.app_feedback as feedback
+    where feedback.submitted_by = caller_id
+      and feedback.created_at >= now() - interval '1 hour';
+
+    if recent_count >= 5 then
+        raise exception 'Batas pengiriman saran tercapai. Coba lagi satu jam lagi.';
+    end if;
+
+    insert into public.app_feedback (
+        institution_id,
+        institution_name,
+        submitted_by,
+        reporter_name,
+        reporter_role,
+        category,
+        message
+    )
+    values (
+        p_institution_id,
+        institution_label,
+        caller_id,
+        reporter_label,
+        reporter_type,
+        p_category,
+        trim(p_message)
+    )
+    returning id into feedback_id;
+
+    return feedback_id;
+end;
+$$;
+
+revoke all on function public.submit_app_feedback(uuid, text, text) from public, anon;
+grant execute on function public.submit_app_feedback(uuid, text, text) to authenticated;
+
 alter table public.institutions enable row level security;
 alter table public.institution_members enable row level security;
 alter table public.institution_data enable row level security;
 alter table public.platform_admins enable row level security;
 alter table public.platform_bootstrap_claim enable row level security;
 alter table public.institution_registration_requests enable row level security;
+alter table public.app_feedback enable row level security;
 alter table public.staff_auth_map enable row level security;
 alter table public.student_auth_map enable row level security;
 revoke all on public.institution_registration_requests from anon, authenticated;
+revoke all on public.app_feedback from public, anon, authenticated;
 
 drop policy if exists institutions_read_member on public.institutions;
 create policy institutions_read_member
@@ -206,11 +340,19 @@ create policy institution_data_update_member
     using (public.is_institution_member(institution_id))
     with check (public.is_institution_member(institution_id));
 
+drop policy if exists app_feedback_read_platform_admin on public.app_feedback;
+create policy app_feedback_read_platform_admin
+    on public.app_feedback
+    for select
+    to authenticated
+    using (public.is_platform_admin());
+
 grant select on public.institutions, public.institution_members, public.institution_data to authenticated;
+grant select on public.app_feedback to authenticated;
 grant insert, update on public.institution_data to authenticated;
 grant all on public.institutions, public.institution_members, public.institution_data,
     public.platform_admins, public.platform_bootstrap_claim, public.institution_registration_requests, public.staff_auth_map,
-    public.student_auth_map to service_role;
+    public.student_auth_map, public.app_feedback to service_role;
 
 create or replace function public.claim_institution_registration(p_request_id uuid, p_institution_code_hash text)
 returns table (id uuid, institution_name text, admin_name text, admin_username text)

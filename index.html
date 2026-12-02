@@ -359,6 +359,10 @@
                             class="hidden px-2 py-3.5 text-xs sm:text-sm font-bold text-slate-500 border-b-2 border-transparent flex items-center justify-center gap-2">
                             <i data-lucide="clipboard-check" class="w-4 h-4"></i><span>Pendaftaran</span>
                         </button>
+                        <button type="button" onclick="switchSettingsTab('feedback')" id="settings-tab-feedback"
+                            class="hidden px-2 py-3.5 text-xs sm:text-sm font-bold text-slate-500 border-b-2 border-transparent flex items-center justify-center gap-2">
+                            <i data-lucide="message-square-text" class="w-4 h-4"></i><span>Saran Masuk</span>
+                        </button>
                     </div>
                 </div>
 
@@ -467,6 +471,10 @@
                         <div id="registration-activation-result" class="hidden rounded-2xl bg-emerald-50 border border-emerald-300 px-5 py-4 text-sm text-slate-800"></div>
                         <div id="settings-registration-list" class="space-y-3"></div>
                     </section>
+                    <section id="settings-view-feedback" class="hidden space-y-4">
+                        <p class="text-xs sm:text-sm text-slate-600">Saran dari petugas, santri, dan wali. Maksimal 100 saran terbaru ditampilkan.</p>
+                        <div id="settings-feedback-list" class="space-y-3"></div>
+                    </section>
                 </div>
 
                 <div class="border-t border-slate-300 bg-slate-100 px-5 sm:px-6 py-3.5 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -476,6 +484,38 @@
                     </button>
                 </div>
             </div>
+        </div>
+
+        <div id="app-feedback-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="app-feedback-title">
+            <form id="app-feedback-form" onsubmit="submitAppFeedback(event)" class="w-full max-w-lg space-y-4 rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-2xl sm:p-6">
+                <div class="flex items-start justify-between gap-4">
+                    <div>
+                        <h2 id="app-feedback-title" class="text-lg font-extrabold">Kirim Saran</h2>
+                        <p class="mt-1 text-xs leading-relaxed text-slate-500">Ceritakan kekurangan, kendala, atau ide untuk memperbaiki aplikasi. Saran dibaca oleh Super Admin PLUS.</p>
+                    </div>
+                    <button type="button" onclick="closeAppFeedbackModal()" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Tutup formulir saran">
+                        <i data-lucide="x" class="h-4 w-4"></i>
+                    </button>
+                </div>
+                <label class="block text-xs font-bold text-slate-600">
+                    Kategori
+                    <select id="app-feedback-category" required class="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800">
+                        <option>Bug / Error</option>
+                        <option>Kemudahan Penggunaan</option>
+                        <option>Permintaan Fitur</option>
+                        <option>Lainnya</option>
+                    </select>
+                </label>
+                <label class="block text-xs font-bold text-slate-600">
+                    Saran atau kendala
+                    <textarea id="app-feedback-message" required minlength="10" maxlength="2000" rows="5" placeholder="Jelaskan bagian yang kurang dan bagaimana sebaiknya diperbaiki..." class="mt-1.5 w-full resize-y rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-normal text-slate-800 placeholder:text-slate-400"></textarea>
+                    <span class="mt-1 block text-right text-[11px] font-normal text-slate-400">10–2000 karakter</span>
+                </label>
+                <div class="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+                    <button type="button" onclick="closeAppFeedbackModal()" class="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50">Batal</button>
+                    <button id="app-feedback-submit" type="submit" class="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700">Kirim Saran</button>
+                </div>
+            </form>
         </div>
 
     <!-- Modal Tambah Santri Baru -->
@@ -1069,6 +1109,10 @@
                         class="w-8 h-8 rounded-full text-slate-300 bg-slate-800/90 hover:text-white hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition-colors">
                         <i data-lucide="settings" class="w-4 h-4"></i>
                     </button>
+                    <button onclick="openAppFeedbackModal()" title="Kirim Saran" aria-label="Kirim Saran"
+                        class="flex h-8 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 sm:px-2.5">
+                        <i data-lucide="message-square-text" class="h-4 w-4"></i><span class="hidden lg:inline">Saran</span>
+                    </button>
                     <button onclick="logout()" title="Keluar dari Aplikasi"
                         class="px-3 py-2 rounded-xl text-xs font-bold text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 transition-colors flex items-center gap-1.5">
                         <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
@@ -1458,6 +1502,10 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2.5">
+                    <button onclick="openAppFeedbackModal()" title="Kirim Saran" aria-label="Kirim Saran"
+                        class="flex h-8 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 sm:px-2.5">
+                        <i data-lucide="message-square-text" class="h-4 w-4"></i><span class="hidden lg:inline">Saran</span>
+                    </button>
                     <button onclick="printActiveSantriPortal()" class="px-3 py-2 rounded-xl text-xs font-bold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 flex items-center gap-1.5">
                         <i data-lucide="printer" class="w-3.5 h-3.5"></i>
                         <span class="hidden sm:inline">Cetak Rekap Mutasi</span>
@@ -2291,6 +2339,67 @@
             modal.classList.remove('flex');
         }
 
+        function openAppFeedbackModal() {
+            if (!currentSession) {
+                showToast('Masuk ke aplikasi terlebih dahulu untuk mengirim saran.', 'error');
+                return;
+            }
+            const modal = document.getElementById('app-feedback-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            safeCreateIcons();
+        }
+
+        function closeAppFeedbackModal() {
+            const modal = document.getElementById('app-feedback-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function submitAppFeedback(event) {
+            event.preventDefault();
+            const submitButton = document.getElementById('app-feedback-submit');
+            if (!currentSession || !supabaseClient) {
+                showToast('Pengiriman saran memerlukan akun online yang sudah masuk.', 'error');
+                return;
+            }
+
+            const institutionId = remoteMode
+                ? remoteInstitutionId
+                : currentSession.remoteAuth ? currentSession.institutionId : '';
+            if (!institutionId) {
+                showToast('Lembaga akun ini tidak dapat dikenali untuk mengirim saran.', 'error');
+                return;
+            }
+
+            submitButton.disabled = true;
+            submitButton.textContent = 'Mengirim...';
+            try {
+                const { data: sessionResult, error: sessionError } = await supabaseClient.auth.getSession();
+                if (sessionError) throw sessionError;
+                if (!sessionResult.session) {
+                    throw new Error('Sesi online tidak ditemukan. Keluar lalu masuk kembali menggunakan akun lembaga.');
+                }
+
+                const { error } = await supabaseClient.rpc('submit_app_feedback', {
+                    p_institution_id: institutionId,
+                    p_category: document.getElementById('app-feedback-category').value,
+                    p_message: document.getElementById('app-feedback-message').value.trim()
+                });
+                if (error) throw error;
+
+                document.getElementById('app-feedback-form').reset();
+                closeAppFeedbackModal();
+                showToast('Terima kasih, saran berhasil dikirim ke Super Admin PLUS.', 'success');
+            } catch (error) {
+                console.error('Could not submit app feedback:', error);
+                showToast(error.message || 'Saran gagal dikirim. Coba lagi.', 'error');
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'Kirim Saran';
+            }
+        }
+
         function isSuperAdmin() {
             if (remoteMode) {
                 return currentSession?.role === 'petugas' &&
@@ -2300,21 +2409,61 @@
         }
 
         function switchSettingsTab(tab) {
-            ['rooms', 'accounts', 'database', 'institutions', 'registrations'].forEach(name => {
+            const tabs = ['rooms', 'accounts', 'database', 'institutions', 'registrations', 'feedback'];
+            const platformTabs = ['institutions', 'registrations', 'feedback'];
+            tabs.forEach(name => {
                 document.getElementById(`settings-view-${name}`).classList.toggle('hidden', name !== tab);
                 const button = document.getElementById(`settings-tab-${name}`);
-                if (name === 'institutions' || name === 'registrations') button.classList.toggle('hidden', !platformAdmin);
+                button.classList.toggle('hidden', platformTabs.includes(name) && !platformAdmin);
                 const active = name === tab;
                 button.className = `px-2 py-3.5 text-xs sm:text-sm font-bold border-b-2 flex items-center justify-center gap-2 ${
                     active ? 'text-orange-600 border-orange-500' : 'text-slate-500 border-transparent'
-                } ${(name === 'institutions' || name === 'registrations') && !platformAdmin ? 'hidden' : ''}`;
+                } ${platformTabs.includes(name) && !platformAdmin ? 'hidden' : ''}`;
             });
-            document.getElementById('settings-tab-grid').classList.toggle('grid-cols-5', platformAdmin);
-            document.getElementById('settings-tab-grid').classList.toggle('grid-cols-3', !platformAdmin);
+            const tabGrid = document.getElementById('settings-tab-grid');
+            tabGrid.classList.remove('grid-cols-3', 'grid-cols-5', 'grid-cols-2', 'sm:grid-cols-3', 'lg:grid-cols-6');
+            if (platformAdmin) tabGrid.classList.add('grid-cols-2', 'sm:grid-cols-3', 'lg:grid-cols-6');
+            else tabGrid.classList.add('grid-cols-3');
             if (tab === 'accounts') renderSettingsAccounts();
             if (tab === 'rooms') renderSettingsRooms();
             if (tab === 'registrations') renderInstitutionRegistrationRequests();
+            if (tab === 'feedback') renderAppFeedback();
             safeCreateIcons();
+        }
+
+        async function renderAppFeedback() {
+            if (!platformAdmin || !supabaseClient) return;
+            const list = document.getElementById('settings-feedback-list');
+            list.innerHTML = '<p class="text-sm text-slate-500">Memuat saran...</p>';
+            try {
+                const { data, error } = await supabaseClient
+                    .from('app_feedback')
+                    .select('id, institution_name, reporter_name, reporter_role, category, message, created_at')
+                    .order('created_at', { ascending: false })
+                    .limit(100);
+                if (error) throw error;
+                if (!data?.length) {
+                    list.innerHTML = '<p class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500">Belum ada saran yang masuk.</p>';
+                    return;
+                }
+                list.innerHTML = data.map(feedback => `
+                    <article class="rounded-xl border border-slate-200 bg-white p-4">
+                        <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+                            <div>
+                                <span class="inline-flex rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-bold text-sky-700">${escapeHTML(feedback.category)}</span>
+                                <h3 class="mt-2 text-sm font-bold text-slate-800">${escapeHTML(feedback.institution_name)}</h3>
+                                <p class="mt-0.5 text-xs text-slate-500">${escapeHTML(feedback.reporter_name)} · ${escapeHTML(feedback.reporter_role)}</p>
+                            </div>
+                            <time class="text-[11px] text-slate-400">${new Date(feedback.created_at).toLocaleString('id-ID')}</time>
+                        </div>
+                        <p class="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">${escapeHTML(feedback.message)}</p>
+                    </article>
+                `).join('');
+            } catch (error) {
+                console.error('Could not load app feedback:', error);
+                list.innerHTML = '<p class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">Saran gagal dimuat.</p>';
+                showToast(error.message || 'Gagal memuat saran masuk.', 'error');
+            }
         }
 
         async function renderInstitutionRegistrationRequests() {
@@ -2733,9 +2882,19 @@
                 return;
             }
 
+            const { error: sessionError } = await supabaseClient.auth.setSession({
+                access_token: result.session.access_token,
+                refresh_token: result.session.refresh_token
+            });
+            if (sessionError) throw sessionError;
             remoteMode = false;
             db = result.data;
-            currentSession = { role: 'santri', user: result.user };
+            currentSession = {
+                role: 'santri',
+                user: result.user,
+                institutionId: result.institution.id,
+                remoteAuth: true
+            };
             enterSantriPortal();
             showToast(`Selamat datang, Wali / ${result.user.name}!`, 'success');
         }
@@ -2819,7 +2978,7 @@
                     return;
                 }
             }
-            if (supabaseClient && currentSession?.role === 'petugas') {
+            if (supabaseClient && (remoteMode || currentSession?.remoteAuth)) {
                 const { error } = await supabaseClient.auth.signOut();
                 if (error) {
                     console.error('Sign out failed:', error);

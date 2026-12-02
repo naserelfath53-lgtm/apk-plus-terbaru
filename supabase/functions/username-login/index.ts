@@ -126,8 +126,9 @@ Deno.serve(async (request) => {
         const studentNis = String(studentRecord?.nis || '');
         return jsonResponse({
             portal,
-            institution: { name: institution.name, slug: institution.slug },
+            institution: { id: institution.id, name: institution.name, slug: institution.slug },
             user: studentRecord,
+            session: authResult.session,
             data: {
                 santri: [studentRecord],
                 transactions: (storedData?.data?.transactions || []).filter(
