@@ -32,8 +32,28 @@
     </script>
     <style>
         #login-screen {
-            background: linear-gradient(145deg, #060d18, #08131d 56%, #0a1922);
+            background: linear-gradient(145deg, #506a94, #317cc3 56%, #379bbf);
         }
+
+        #login-card {
+            background:
+                radial-gradient(circle at 100% 0, rgba(251, 146, 60, .12), transparent 16rem),
+                linear-gradient(145deg, rgba(255, 255, 255, .98), rgba(239, 246, 255, .97) 58%, rgba(253, 242, 248, .96)) !important;
+            border-color: #bfdbfe !important;
+            box-shadow: 0 16px 40px rgba(30, 64, 175, .16), 0 4px 14px rgba(16, 185, 129, .08);
+            transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+        }
+
+        #login-card:hover {
+            transform: translateY(-4px);
+            border-color: #6ee7b7 !important;
+            box-shadow: 0 24px 48px rgba(30, 64, 175, .2), 0 8px 22px rgba(16, 185, 129, .14);
+        }
+
+        #login-card .text-slate-100 { color: #172033 !important; }
+        #login-card .text-slate-400 { color: #64748b !important; }
+        #login-card .text-slate-200 { color: #475569 !important; }
+        #login-card .text-emerald-300 { color: #047857 !important; }
 
         #petugas-portal > header,
         #santri-portal > header {
@@ -270,6 +290,8 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
+            #login-card { transition: none; }
+            #login-card:hover { transform: none; }
             #pview-dashboard .dashboard-kpi-card { transition: none; }
             #pview-dashboard .dashboard-kpi-card:hover { transform: none; }
         }
@@ -790,7 +812,7 @@
         </div>
 
         <!-- Login Glassmorphism Card -->
-        <div class="w-full max-w-md rounded-3xl bg-[#0b1523]/80 backdrop-blur-xl border border-emerald-500/35 shadow-[0_0_50px_rgba(16,185,129,0.14)] p-6 sm:p-7">
+        <div id="login-card" class="w-full max-w-md rounded-3xl bg-[#0b1523]/80 backdrop-blur-xl border border-emerald-500/35 shadow-[0_0_50px_rgba(16,185,129,0.14)] p-6 sm:p-7">
             <div id="institution-login-field" class="hidden mb-5">
                 <label for="login-institution-slug" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">KODE LEMBAGA</label>
                 <input id="login-institution-slug" type="text" autocomplete="organization" placeholder="nama pesantren / lembaga"
