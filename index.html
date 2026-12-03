@@ -32,28 +32,63 @@
     </script>
     <style>
         #login-screen {
-            background: linear-gradient(145deg, #506a94, #317cc3 56%, #379bbf);
+            background: linear-gradient(145deg, #293d56, #365d74 56%, #3e7777);
         }
 
         #login-card {
             background:
-                radial-gradient(circle at 100% 0, rgba(251, 146, 60, .12), transparent 16rem),
-                linear-gradient(145deg, rgba(255, 255, 255, .98), rgba(239, 246, 255, .97) 58%, rgba(253, 242, 248, .96)) !important;
-            border-color: #bfdbfe !important;
-            box-shadow: 0 16px 40px rgba(30, 64, 175, .16), 0 4px 14px rgba(16, 185, 129, .08);
+                radial-gradient(circle at 100% 0, rgba(213, 176, 91, .1), transparent 16rem),
+                linear-gradient(145deg, #f8fbff, #edf5f8 58%, #f4f9f7) !important;
+            border-color: #bdd3df !important;
+            box-shadow: 0 16px 40px rgba(9, 24, 44, .16), 0 4px 14px rgba(34, 174, 181, .06);
             transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
         }
 
         #login-card:hover {
-            transform: translateY(-4px);
-            border-color: #6ee7b7 !important;
-            box-shadow: 0 24px 48px rgba(30, 64, 175, .2), 0 8px 22px rgba(16, 185, 129, .14);
+            transform: translateY(-3px);
+            border-color: #76c9c4 !important;
+            box-shadow: 0 21px 40px rgba(9, 24, 44, .18), 0 7px 18px rgba(34, 174, 181, .1);
         }
 
         #login-card .text-slate-100 { color: #172033 !important; }
         #login-card .text-slate-400 { color: #64748b !important; }
         #login-card .text-slate-200 { color: #475569 !important; }
         #login-card .text-emerald-300 { color: #047857 !important; }
+
+        #login-card input {
+            background-color: #edf4f8 !important;
+            border-color: #c5d5df !important;
+            color: #24364b !important;
+        }
+
+        #login-card input::placeholder { color: #8295a7 !important; }
+        #login-card input:focus {
+            border-color: #49aaa9 !important;
+            box-shadow: 0 0 0 3px rgba(73, 170, 169, .15) !important;
+        }
+
+        #login-card #login-role-switcher {
+            background: #e9f1f5 !important;
+            border-color: #d7e2e8 !important;
+        }
+
+        #login-card #login-tab-santri { color: #64748b !important; }
+        #login-card #login-tab-santri:hover { color: #334155 !important; }
+
+        #login-card #login-tab-petugas[class*="from-emerald-500"],
+        #login-card #login-tab-santri[class*="from-emerald-500"] {
+            background-image: linear-gradient(90deg, #287ba3, #269b94) !important;
+            color: #fff !important;
+            box-shadow: 0 5px 14px rgba(38, 126, 145, .18) !important;
+        }
+
+        #login-screen .text-emerald-400 { color: #59c7bd !important; }
+
+        #login-card form button[type="submit"] {
+            background-image: linear-gradient(90deg, #287ba3, #269b94) !important;
+            color: #fff !important;
+            box-shadow: 0 7px 18px rgba(38, 126, 145, .2) !important;
+        }
 
         #petugas-portal > header,
         #santri-portal > header {
@@ -819,7 +854,7 @@
                     class="w-full px-3.5 py-3 bg-[#101c2d]/90 border border-emerald-500/40 rounded-xl text-sm font-medium text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/25">
             </div>
             <!-- Role Tab Switcher -->
-            <div class="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 mb-6">
+            <div id="login-role-switcher" class="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 mb-6">
                 <button type="button" id="login-tab-petugas" onclick="switchLoginRole('petugas')"
                     class="py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.35)]">
                     <i data-lucide="shield-check" class="w-4 h-4"></i>
