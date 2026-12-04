@@ -66,7 +66,7 @@ create table if not exists public.institution_members (
     username text not null check (username = lower(username) and username ~ '^[a-z0-9._]+$'),
     display_name text not null check (length(trim(display_name)) > 0),
     job_title text not null default 'Kasir/Pengelola',
-    access_role text not null default 'staff' check (access_role in ('institution_admin', 'staff')),
+    access_role text not null default 'staff' check (access_role in ('institution_admin', 'staff', 'supervisor')),
     created_at timestamptz not null default now(),
     primary key (institution_id, user_id)
 );
@@ -170,10 +170,28 @@ as $$
     );
 $$;
 
+create or replace function public.can_write_institution_data(target_institution_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+    select public.is_platform_admin() or exists (
+        select 1
+        from public.institution_members
+        where institution_id = target_institution_id
+          and user_id = (select auth.uid())
+          and access_role in ('institution_admin', 'staff')
+    );
+$$;
+
 revoke all on function public.is_platform_admin() from public;
 revoke all on function public.is_institution_member(uuid) from public;
+revoke all on function public.can_write_institution_data(uuid) from public;
 grant execute on function public.is_platform_admin() to authenticated;
 grant execute on function public.is_institution_member(uuid) to authenticated;
+grant execute on function public.can_write_institution_data(uuid) to authenticated;
 
 create or replace function public.submit_app_feedback(
     p_institution_id uuid,
@@ -330,15 +348,15 @@ create policy institution_data_insert_member
     on public.institution_data
     for insert
     to authenticated
-    with check (public.is_institution_member(institution_id));
+    with check (public.can_write_institution_data(institution_id));
 
 drop policy if exists institution_data_update_member on public.institution_data;
 create policy institution_data_update_member
     on public.institution_data
     for update
     to authenticated
-    using (public.is_institution_member(institution_id))
-    with check (public.is_institution_member(institution_id));
+    using (public.can_write_institution_data(institution_id))
+    with check (public.can_write_institution_data(institution_id));
 
 drop policy if exists app_feedback_read_platform_admin on public.app_feedback;
 create policy app_feedback_read_platform_admin
@@ -353,6 +371,35 @@ grant insert, update on public.institution_data to authenticated;
 grant all on public.institutions, public.institution_members, public.institution_data,
     public.platform_admins, public.platform_bootstrap_claim, public.institution_registration_requests, public.staff_auth_map,
     public.student_auth_map, public.app_feedback to service_role;
+
+create or replace function public.prevent_supervisor_feedback_write()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    if exists (
+        select 1
+        from public.institution_members
+        where institution_id = new.institution_id
+          and user_id = (select auth.uid())
+          and access_role = 'supervisor'
+    ) and not public.is_platform_admin() then
+        raise exception 'Akun Pengawas hanya dapat melihat data.';
+    end if;
+
+    return new;
+end;
+$$;
+
+revoke all on function public.prevent_supervisor_feedback_write() from public, anon, authenticated;
+
+drop trigger if exists prevent_supervisor_feedback_write on public.app_feedback;
+create trigger prevent_supervisor_feedback_write
+    before insert on public.app_feedback
+    for each row
+    execute function public.prevent_supervisor_feedback_write();
 
 create or replace function public.claim_institution_registration(p_request_id uuid, p_institution_code_hash text)
 returns table (id uuid, institution_name text, admin_name text, admin_username text)

@@ -27,7 +27,7 @@ type MemberInput = {
     password: string;
     name: string;
     jobTitle: string;
-    accessRole: 'institution_admin' | 'staff';
+    accessRole: 'institution_admin' | 'staff' | 'supervisor';
 };
 
 type LegacyImport = {
@@ -307,12 +307,29 @@ async function requireInstitutionMember(userId: string, institutionId: string): 
     if (await canManageInstitution(userId, institutionId)) return;
     const { data, error } = await serviceClient
         .from('institution_members')
-        .select('user_id')
+        .select('user_id, access_role')
         .eq('institution_id', institutionId)
         .eq('user_id', userId)
         .maybeSingle();
     if (error) throw error;
     if (!data) throw new HttpError(403, 'Anda tidak memiliki akses ke lembaga ini.');
+    if (data.access_role === 'supervisor') {
+        throw new HttpError(403, 'Akun Pengawas hanya dapat melihat data.');
+    }
+}
+
+async function rejectReadOnlySupervisor(userId: string, institutionId: string): Promise<void> {
+    if (await isPlatformAdmin(userId)) return;
+    const { data, error } = await serviceClient
+        .from('institution_members')
+        .select('access_role')
+        .eq('institution_id', institutionId)
+        .eq('user_id', userId)
+        .maybeSingle();
+    if (error) throw error;
+    if (data?.access_role === 'supervisor') {
+        throw new HttpError(403, 'Akun Pengawas hanya dapat melihat data.');
+    }
 }
 
 /**
@@ -744,13 +761,17 @@ Deno.serve(async (request) => {
             if (!(await canManageInstitution(caller.id, institutionId))) {
                 throw new HttpError(403, 'Hanya admin lembaga yang dapat membuat akun petugas.');
             }
+            const accessRole = body.accessRole === undefined ? 'staff' : body.accessRole;
+            if (accessRole !== 'staff' && accessRole !== 'supervisor') {
+                throw new HttpError(400, 'Jenis akses akun tidak valid.');
+            }
             const username = normalizeUsername(body.username);
             const input: MemberInput = {
                 username,
                 password: requiredPassword(body.password, 'Password petugas', 8, 72),
                 name: requiredText(body.name, 'Nama petugas', 100),
                 jobTitle: requiredText(body.jobTitle, 'Jabatan petugas', 100),
-                accessRole: 'staff',
+                accessRole,
             };
             const userId = await createStaffAccount(institutionId, input);
             return jsonResponse({ userId, username });
@@ -794,6 +815,7 @@ Deno.serve(async (request) => {
         }
 
         if (action === 'update-staff') {
+            await rejectReadOnlySupervisor(caller.id, institutionId);
             const userId = requiredText(body.userId, 'Akun petugas', 50);
             const username = normalizeUsername(body.username);
             const name = requiredText(body.name, 'Nama petugas', 100);
@@ -853,6 +875,7 @@ Deno.serve(async (request) => {
         }
 
         if (action === 'reset-password') {
+            await rejectReadOnlySupervisor(caller.id, institutionId);
             const userId = requiredText(body.userId, 'Akun petugas', 50);
             const platformAdmin = await isPlatformAdmin(caller.id);
             if (!platformAdmin && caller.id !== userId) {
