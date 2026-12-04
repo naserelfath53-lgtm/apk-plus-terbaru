@@ -82,6 +82,7 @@
         #login-card #login-tab-santri:hover { color: #334155 !important; }
 
         #login-card #login-tab-petugas[class*="from-emerald-500"],
+        #login-card #login-tab-admin[class*="from-emerald-500"],
         #login-card #login-tab-pengawas[class*="from-emerald-500"],
         #login-card #login-tab-santri[class*="from-emerald-500"] {
             background-image: linear-gradient(90deg, #287ba3, #269b94) !important;
@@ -876,16 +877,31 @@
         <!-- Login Glassmorphism Card -->
         <div id="login-card" class="w-full max-w-md rounded-3xl bg-[#0b1523]/80 backdrop-blur-xl border border-emerald-500/35 shadow-[0_0_50px_rgba(16,185,129,0.14)] p-6 sm:p-7">
             <div id="institution-login-field" class="hidden mb-5">
+                <div id="login-institution-code-field" class="hidden">
                 <label for="login-institution-slug" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">KODE LEMBAGA</label>
-                <input id="login-institution-slug" type="text" autocomplete="organization" placeholder="nama pesantren / lembaga"
+                <input id="login-institution-slug" type="text" autocomplete="organization" placeholder="kode lembaga"
                     class="w-full px-3.5 py-3 bg-[#101c2d]/90 border border-emerald-500/40 rounded-xl text-sm font-medium text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/25">
+                </div>
+                <div id="login-institution-select-field">
+                    <label for="login-institution-id" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">NAMA LEMBAGA</label>
+                    <select id="login-institution-id" required disabled
+                        class="w-full px-3.5 py-3 bg-[#101c2d]/90 border border-emerald-500/40 rounded-xl text-sm font-medium text-white focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/25">
+                        <option value="">Memuat daftar lembaga...</option>
+                    </select>
+                    <p id="login-institution-list-error" class="hidden mt-2 text-xs text-rose-300"></p>
+                </div>
             </div>
             <!-- Role Tab Switcher -->
-            <div id="login-role-switcher" class="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-900/90 border border-slate-800 mb-6">
+            <div id="login-role-switcher" class="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-900/90 border border-slate-800 mb-6">
                 <button type="button" id="login-tab-petugas" aria-pressed="true" onclick="switchLoginRole('petugas')"
                     class="min-w-0 py-2.5 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition-all bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.35)]">
                     <i data-lucide="shield-check" class="w-4 h-4 shrink-0"></i>
                     <span>Petugas</span>
+                </button>
+                <button type="button" id="login-tab-admin" aria-pressed="false" onclick="switchLoginRole('admin')"
+                    class="hidden min-w-0 py-2.5 px-1.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 text-slate-400 hover:text-slate-200 transition-all">
+                    <i data-lucide="shield" class="w-4 h-4 shrink-0"></i>
+                    <span>Admin</span>
                 </button>
                 <button type="button" id="login-tab-santri" aria-pressed="false" onclick="switchLoginRole('santri')"
                     class="min-w-0 py-2.5 px-1.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-all text-slate-400 hover:text-slate-200">
@@ -1902,7 +1918,6 @@
         function configureSupabase() {
             const config = window.PLUS_SUPABASE_CONFIG || {};
             if (!config.url && !config.anonKey) return false;
-            document.getElementById('institution-login-field').classList.remove('hidden');
             document.getElementById('petugas-username').value = '';
             document.getElementById('petugas-password').value = '';
             document.getElementById('santri-nis').value = '';
@@ -1927,7 +1942,59 @@
                 showToast(supabaseConfigError, 'error');
                 return false;
             }
+            document.getElementById('login-tab-admin').classList.remove('hidden');
+            updateLoginInstitutionField();
             return true;
+        }
+
+        function updateLoginInstitutionField() {
+            const isRemoteLogin = Boolean(supabaseClient);
+            const isAdminLogin = loginMode === 'admin';
+            const institutionField = document.getElementById('institution-login-field');
+            const codeField = document.getElementById('login-institution-code-field');
+            const selectorField = document.getElementById('login-institution-select-field');
+            const codeInput = document.getElementById('login-institution-slug');
+            const institutionSelect = document.getElementById('login-institution-id');
+
+            institutionField.classList.toggle('hidden', !isRemoteLogin);
+            codeField.classList.toggle('hidden', !isAdminLogin);
+            selectorField.classList.toggle('hidden', isAdminLogin);
+            codeInput.required = isRemoteLogin && isAdminLogin;
+            institutionSelect.required = isRemoteLogin && !isAdminLogin;
+        }
+
+        async function loadLoginInstitutions() {
+            const selector = document.getElementById('login-institution-id');
+            const errorMessage = document.getElementById('login-institution-list-error');
+            const result = await invokeEdgeFunction('username-login', { action: 'list-institutions' });
+            if (!Array.isArray(result.institutions)) {
+                throw new Error('Daftar lembaga tidak valid.');
+            }
+
+            selector.replaceChildren(new Option('Pilih nama lembaga', ''));
+            const institutionNameCounts = new Map();
+            result.institutions.forEach(institution => {
+                if (typeof institution.name === 'string') {
+                    const nameKey = institution.name.trim().toLowerCase();
+                    institutionNameCounts.set(
+                        nameKey,
+                        (institutionNameCounts.get(nameKey) || 0) + 1
+                    );
+                }
+            });
+            result.institutions.forEach(institution => {
+                if (typeof institution.id !== 'string' || typeof institution.name !== 'string') return;
+                const nameKey = institution.name.trim().toLowerCase();
+                const label = institutionNameCounts.get(nameKey) > 1 && typeof institution.slug === 'string'
+                    ? `${institution.name} · ${institution.slug}`
+                    : institution.name;
+                selector.add(new Option(label, institution.id));
+            });
+            selector.disabled = selector.options.length < 2;
+            errorMessage.classList.add('hidden');
+            if (selector.disabled) {
+                selector.options[0].textContent = 'Belum ada lembaga tersedia';
+            }
         }
 
         async function loadRemoteInstitution(institutionId) {
@@ -2301,6 +2368,15 @@
         async function initializeRemoteApp() {
             if (!configureSupabase()) return;
             document.getElementById('open-institution-registration-button').classList.remove('hidden');
+            try {
+                await loadLoginInstitutions();
+            } catch (error) {
+                console.error('Could not load institutions for login:', error);
+                const errorMessage = document.getElementById('login-institution-list-error');
+                errorMessage.textContent = error.message || 'Daftar lembaga gagal dimuat. Muat ulang halaman untuk mencoba kembali.';
+                errorMessage.classList.remove('hidden');
+                document.getElementById('login-institution-id').disabled = true;
+            }
             await refreshBootstrapStatus();
             try {
                 await restoreRemoteSession();
@@ -2367,6 +2443,7 @@
         // 3. LOGIKA HALAMAN LOGIN
         function switchLoginRole(role) {
             const pTab = document.getElementById('login-tab-petugas');
+            const aTab = document.getElementById('login-tab-admin');
             const sTab = document.getElementById('login-tab-santri');
             const vTab = document.getElementById('login-tab-pengawas');
             const pForm = document.getElementById('petugas-login-form');
@@ -2376,11 +2453,13 @@
             const inactiveCls = 'min-w-0 py-2.5 px-1.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-all text-slate-400 hover:text-slate-200';
 
             loginMode = role;
-            const selectedTab = role === 'petugas' ? pTab : role === 'santri' ? sTab : vTab;
-            [pTab, sTab, vTab].forEach(tab => {
+            const tabs = { petugas: pTab, admin: aTab, santri: sTab, pengawas: vTab };
+            const selectedTab = tabs[role] || pTab;
+            Object.values(tabs).forEach(tab => {
                 tab.className = tab === selectedTab ? activeCls : inactiveCls;
                 tab.setAttribute('aria-pressed', String(tab === selectedTab));
             });
+            updateLoginInstitutionField();
 
             if (role === 'santri') {
                 sForm.classList.remove('hidden');
@@ -2390,23 +2469,34 @@
                 pForm.classList.remove('hidden');
                 sForm.classList.add('hidden');
                 const isSupervisorLogin = role === 'pengawas';
+                const isAdminLogin = role === 'admin';
                 document.getElementById('petugas-login-title').textContent = isSupervisorLogin
                     ? 'LOGIN PENGAWAS PLUS'
-                    : 'LOGIN PETUGAS PLUS';
+                    : isAdminLogin
+                        ? 'LOGIN ADMIN LEMBAGA'
+                        : 'LOGIN PETUGAS PLUS';
                 document.getElementById('petugas-login-submit-label').textContent = isSupervisorLogin
                     ? 'Masuk sebagai Pengawas'
-                    : 'Masuk sebagai Petugas';
+                    : isAdminLogin
+                        ? 'Masuk sebagai Admin'
+                        : 'Masuk sebagai Petugas';
                 document.getElementById('petugas-username-label').textContent = isSupervisorLogin
                     ? 'ID / USERNAME PENGAWAS'
-                    : 'ID / USERNAME PETUGAS';
+                    : isAdminLogin
+                        ? 'ID / USERNAME ADMIN'
+                        : 'ID / USERNAME PETUGAS';
                 document.getElementById('petugas-username').placeholder = isSupervisorLogin
                     ? 'username pengawas'
-                    : 'username petugas';
-                document.getElementById('petugas-demo-hints').classList.toggle('hidden', isSupervisorLogin);
-                document.getElementById('petugas-demo-alert-fill-button').classList.toggle('hidden', isSupervisorLogin);
+                    : isAdminLogin
+                        ? 'username admin'
+                        : 'username petugas';
+                document.getElementById('petugas-demo-hints').classList.toggle('hidden', isSupervisorLogin || isAdminLogin);
+                document.getElementById('petugas-demo-alert-fill-button').classList.toggle('hidden', isSupervisorLogin || isAdminLogin);
                 document.getElementById('badge-petugas-count').textContent = isSupervisorLogin
                     ? 'Pantau Semua Santri'
-                    : `${db.petugas.length} Akun Petugas`;
+                    : isAdminLogin
+                        ? 'Akses Admin Lembaga'
+                        : `${db.petugas.length} Akun Petugas`;
             }
             safeCreateIcons();
         }
@@ -2541,8 +2631,18 @@
                 !currentSession.isPlatformAdmin;
         }
 
-        function validatePetugasLoginMode(user) {
+        function validatePetugasLoginMode(user, remoteLogin = false) {
             const isSupervisor = user.accessRole === 'supervisor';
+            const isInstitutionAdmin = user.accessRole === 'institution_admin';
+            if (remoteLogin && loginMode === 'admin' && !isInstitutionAdmin) {
+                throw new Error('Akun ini bukan akun Admin Lembaga.');
+            }
+            if (remoteLogin && loginMode === 'petugas' && user.accessRole !== 'staff') {
+                throw new Error('Akun ini tidak memiliki akses Petugas.');
+            }
+            if (remoteLogin && loginMode === 'pengawas' && !isSupervisor) {
+                throw new Error('Akun ini bukan akun Pengawas.');
+            }
             if (loginMode === 'pengawas' && !isSupervisor) {
                 throw new Error('Akun ini bukan akun Pengawas.');
             }
@@ -3019,15 +3119,17 @@
 
         async function performRemoteLogin(portal, username, password) {
             const institutionSlug = document.getElementById('login-institution-slug').value.trim().toLowerCase();
-            if (!institutionSlug) throw new Error('kode lembaga.');
+            const institutionId = document.getElementById('login-institution-id').value;
+            if (portal === 'admin' && !institutionSlug) throw new Error('Kode lembaga wajib diisi untuk login Admin.');
+            if (portal !== 'admin' && !institutionId) throw new Error('Pilih nama lembaga terlebih dahulu.');
             const result = await invokeEdgeFunction('username-login', {
-                institutionSlug,
+                ...(portal === 'admin' ? { institutionSlug } : { institutionId }),
                 username,
                 password,
                 portal
             });
-            if (portal === 'petugas') {
-                validatePetugasLoginMode(result.user);
+            if (portal !== 'santri') {
+                validatePetugasLoginMode(result.user, true);
                 const { error: sessionError } = await supabaseClient.auth.setSession({
                     access_token: result.session.access_token,
                     refresh_token: result.session.refresh_token
@@ -3074,11 +3176,12 @@
             if (supabaseClient) {
                 const alertBox = document.getElementById('petugas-login-alert');
                 try {
-                    await performRemoteLogin('petugas', uname, pwd);
+                    const portal = loginMode === 'admin' ? 'admin' : loginMode === 'pengawas' ? 'supervisor' : 'petugas';
+                    await performRemoteLogin(portal, uname, pwd);
                     alertBox.classList.add('hidden');
                 } catch (error) {
                     console.error('Staff login failed:', error);
-                    document.getElementById('petugas-login-alert-msg').textContent = error.message || 'Login gagal. Periksa kode lembaga dan kredensial.';
+                    document.getElementById('petugas-login-alert-msg').textContent = error.message || 'Login gagal. Periksa nama lembaga dan kredensial.';
                     alertBox.classList.remove('hidden');
                 }
                 return;
@@ -3118,7 +3221,7 @@
                 } catch (error) {
                     console.error('Student login failed:', error);
                     const alert = document.getElementById('santri-login-alert');
-                    alert.textContent = error.message || 'Login gagal. Periksa kode lembaga, NIS, dan PIN.';
+                    alert.textContent = error.message || 'Login gagal. Periksa nama lembaga, NIS, dan PIN.';
                     alert.classList.remove('hidden');
                 }
                 return;

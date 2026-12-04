@@ -26,30 +26,47 @@ Deno.serve(async (request) => {
 
     try {
         const body = await readJson(request);
-        const institutionSlug = requiredText(body.institutionSlug, 'Kode lembaga', 49).toLowerCase();
+        if (body.action === 'list-institutions') {
+            const { data: institutions, error } = await adminClient
+                .from('institutions')
+                .select('id, name, slug')
+                .order('name');
+            if (error) throw error;
+            return jsonResponse({ institutions: institutions ?? [] });
+        }
+
         const portal = requiredText(body.portal, 'Jenis akun', 20);
         const password = requiredPassword(body.password, 'Password');
-        if (!/^[a-z0-9][a-z0-9-]{1,48}$/.test(institutionSlug)) {
-            throw new HttpError(400, 'Kode lembaga tidak valid.');
-        }
-        if (portal !== 'petugas' && portal !== 'santri') {
+        if (!['admin', 'petugas', 'pengawas', 'santri'].includes(portal)) {
             throw new HttpError(400, 'Jenis akun tidak valid.');
         }
 
         const loginName = requiredText(body.username, portal === 'santri' ? 'NIS' : 'Username', 50);
-        const { data: institution, error: institutionError } = await adminClient
-            .from('institutions')
-            .select('id, name, slug')
-            .eq('slug', institutionSlug)
-            .maybeSingle();
+        const hasInstitutionId = typeof body.institutionId === 'string';
+        const isLegacyStaffLogin = portal === 'petugas' && !hasInstitutionId;
+        let institutionQuery = adminClient.from('institutions').select('id, name, slug');
+        if (portal === 'admin' || !hasInstitutionId) {
+            const institutionSlug = requiredText(body.institutionSlug, 'Kode lembaga', 49).toLowerCase();
+            if (!/^[a-z0-9][a-z0-9-]{1,48}$/.test(institutionSlug)) {
+                throw new HttpError(400, 'Kode lembaga tidak valid.');
+            }
+            institutionQuery = institutionQuery.eq('slug', institutionSlug);
+        } else {
+            const institutionId = requiredText(body.institutionId, 'Nama lembaga', 36);
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(institutionId)) {
+                throw new HttpError(400, 'Nama lembaga tidak valid.');
+            }
+            institutionQuery = institutionQuery.eq('id', institutionId);
+        }
+        const { data: institution, error: institutionError } = await institutionQuery.maybeSingle();
         if (institutionError) throw institutionError;
-        if (!institution) throw new HttpError(401, 'Kode lembaga atau kredensial tidak cocok.');
+        if (!institution) throw new HttpError(401, 'Lembaga atau kredensial tidak cocok.');
 
         let authEmail: string | null = null;
         let staffProfile: Record<string, unknown> | null = null;
         let studentRecord: Record<string, unknown> | null = null;
 
-        if (portal === 'petugas') {
+        if (portal !== 'santri') {
             const username = loginName.toLowerCase();
             const { data: mapping, error: mappingError } = await adminClient
                 .from('staff_auth_map')
@@ -58,7 +75,7 @@ Deno.serve(async (request) => {
                 .eq('username', username)
                 .maybeSingle();
             if (mappingError) throw mappingError;
-            if (!mapping) throw new HttpError(401, 'Kode lembaga atau kredensial tidak cocok.');
+            if (!mapping) throw new HttpError(401, 'Lembaga atau kredensial tidak cocok.');
 
             authEmail = mapping.auth_email;
             const { data: member, error: memberError } = await adminClient
@@ -68,7 +85,15 @@ Deno.serve(async (request) => {
                 .eq('user_id', mapping.user_id)
                 .maybeSingle();
             if (memberError) throw memberError;
-            if (!member) throw new HttpError(401, 'Kode lembaga atau kredensial tidak cocok.');
+            if (!member) throw new HttpError(401, 'Lembaga atau kredensial tidak cocok.');
+            const requiredRole = portal === 'admin'
+                ? 'institution_admin'
+                : portal === 'pengawas'
+                    ? 'supervisor'
+                    : 'staff';
+            if (!isLegacyStaffLogin && member.access_role !== requiredRole) {
+                throw new HttpError(401, 'Jenis akun atau kredensial tidak cocok.');
+            }
             staffProfile = {
                 id: member.user_id,
                 username: member.username,
@@ -85,7 +110,7 @@ Deno.serve(async (request) => {
                 .eq('nis', nis)
                 .maybeSingle();
             if (mappingError) throw mappingError;
-            if (!mapping) throw new HttpError(401, 'Kode lembaga atau kredensial tidak cocok.');
+            if (!mapping) throw new HttpError(401, 'Lembaga atau kredensial tidak cocok.');
             authEmail = mapping.auth_email;
 
             const { data: storedData, error: dataError } = await adminClient
@@ -95,20 +120,21 @@ Deno.serve(async (request) => {
                 .maybeSingle();
             if (dataError) throw dataError;
             const student = storedData?.data?.santri?.find((item: Record<string, unknown>) => item.nis === nis);
-            if (!student) throw new HttpError(401, 'Kode lembaga atau kredensial tidak cocok.');
+            if (!student) throw new HttpError(401, 'Lembaga atau kredensial tidak cocok.');
             const { pin: _pin, ...publicStudent } = student;
             studentRecord = publicStudent;
         }
 
+        if (!authEmail) throw new Error('Pemetaan email akun tidak ditemukan.');
         const { data: authResult, error: authError } = await authClient.auth.signInWithPassword({
             email: authEmail,
             password,
         });
         if (authError || !authResult.session) {
-            throw new HttpError(401, 'Kode lembaga atau kredensial tidak cocok.');
+            throw new HttpError(401, 'Lembaga atau kredensial tidak cocok.');
         }
 
-        if (portal === 'petugas') {
+        if (portal !== 'santri') {
             return jsonResponse({
                 portal,
                 institution: { id: institution.id, name: institution.name, slug: institution.slug },
