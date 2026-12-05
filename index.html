@@ -752,16 +752,17 @@
                 </section>
                 <section class="rounded-xl border border-slate-700 bg-slate-900/80 p-3.5">
                     <h4 class="text-xs font-bold text-white"><span class="mr-1.5 text-emerald-300">2.</span>Isi data santri</h4>
-                    <p class="mt-1 text-[11px] leading-relaxed text-slate-400">Satu baris untuk satu santri. Isi NIS, nama, kamar, nama wali, dan PIN wali (minimal 6 karakter). Saldo awal dan batas jajan boleh dikosongkan.</p>
+                    <p class="mt-1 text-[11px] leading-relaxed text-slate-400">Satu baris untuk satu santri. Isi NIS, nama, kamar, dan nama wali. Saldo awal dan batas jajan boleh dikosongkan.</p>
                     <div class="mt-2 overflow-x-auto rounded-lg border border-slate-700">
                         <table class="min-w-full text-left text-[10px] text-slate-300">
                             <thead class="bg-slate-800 text-slate-400">
-                                <tr><th class="px-2 py-1.5">NIS</th><th class="px-2 py-1.5">Nama santri</th><th class="px-2 py-1.5">Kamar</th><th class="px-2 py-1.5">Nama wali</th><th class="px-2 py-1.5">Saldo awal</th><th class="px-2 py-1.5">Batas jajan</th><th class="px-2 py-1.5">PIN wali</th></tr>
+                                <tr><th class="px-2 py-1.5">NIS</th><th class="px-2 py-1.5">Nama santri</th><th class="px-2 py-1.5">Kamar</th><th class="px-2 py-1.5">Nama wali</th><th class="px-2 py-1.5">Saldo awal</th><th class="px-2 py-1.5">Batas jajan</th></tr>
                             </thead>
-                            <tbody><tr><td class="px-2 py-1.5">00123</td><td class="px-2 py-1.5">Ahmad</td><td class="px-2 py-1.5">A1</td><td class="px-2 py-1.5">Budi</td><td class="px-2 py-1.5">0</td><td class="px-2 py-1.5">25000</td><td class="px-2 py-1.5">123456</td></tr></tbody>
+                            <tbody><tr><td class="px-2 py-1.5">00123</td><td class="px-2 py-1.5">Ahmad</td><td class="px-2 py-1.5">A1</td><td class="px-2 py-1.5">Budi</td><td class="px-2 py-1.5">0</td><td class="px-2 py-1.5">25000</td></tr></tbody>
                         </table>
                     </div>
-                    <p class="mt-2 text-[10px] leading-relaxed text-slate-400">Contoh angka tanpa titik/koma: saldo <strong class="text-slate-300">0</strong>, batas jajan <strong class="text-slate-300">25000</strong>. Atur kolom NIS dan PIN sebagai teks agar angka nol di depan tidak hilang.</p>
+                    <p class="mt-2 text-[10px] leading-relaxed text-slate-400">Contoh angka tanpa titik/koma: saldo <strong class="text-slate-300">0</strong>, batas jajan <strong class="text-slate-300">25000</strong>. NIS diawali nol tetap disimpan sebagai teks.</p>
+                    <p id="santri-import-auto-pin" class="mt-2 text-[11px] font-semibold text-amber-200">PIN wali dibuat otomatis dari singkatan lembaga.</p>
                 </section>
                 <section class="rounded-xl border border-slate-700 bg-slate-900/80 p-3.5">
                     <h4 class="text-xs font-bold text-white"><span class="mr-1.5 text-emerald-300">3.</span>Pilih file Excel</h4>
@@ -3981,7 +3982,7 @@
                 throw new Error(`Kolom ${columns} berisi data tetapi judul kolomnya kosong. Isi nama kolom atau kosongkan kolom tersebut.`);
             }
 
-            const requiredHeaders = ['nis', 'nama', 'kamar', 'wali', 'pin'];
+            const requiredHeaders = ['nis', 'nama', 'kamar', 'wali'];
             const missingHeaders = requiredHeaders.filter(header => !headerIndexes.has(header));
             if (missingHeaders.length) throw new Error(`Kolom wajib tidak ditemukan: ${missingHeaders.join(', ')}.`);
             return headerIndexes;
@@ -4002,6 +4003,8 @@
             pendingSantriImport = null;
             document.getElementById('santri-import-file').value = '';
             document.getElementById('santri-import-filename').textContent = 'Belum ada file dipilih';
+            document.getElementById('santri-import-auto-pin').textContent =
+                `PIN otomatis: ${getInstitutionAutoPin()} (sama untuk semua wali lembaga ini).`;
             document.getElementById('santri-import-summary').classList.add('hidden');
             const submitButton = document.getElementById('santri-import-submit');
             submitButton.disabled = true;
@@ -4036,7 +4039,6 @@
                 'Nama Wali',
                 'Saldo Awal (Rp)',
                 'Batas Jajan Harian (Rp)',
-                'PIN Login Wali',
             ];
             const worksheet = window.XLSX.utils.aoa_to_sheet([headers]);
             worksheet['!cols'] = [
@@ -4046,15 +4048,12 @@
                 { wch: 28 },
                 { wch: 20 },
                 { wch: 25 },
-                { wch: 20 },
             ];
-            worksheet['!autofilter'] = { ref: 'A1:G1' };
+            worksheet['!autofilter'] = { ref: 'A1:F1' };
             for (let row = 2; row <= 201; row++) {
-                for (const column of ['A', 'G']) {
-                    worksheet[`${column}${row}`] = { t: 's', v: '', z: '@' };
-                }
+                worksheet[`A${row}`] = { t: 's', v: '', z: '@' };
             }
-            worksheet['!ref'] = 'A1:G201';
+            worksheet['!ref'] = 'A1:F201';
             const workbook = window.XLSX.utils.book_new();
             window.XLSX.utils.book_append_sheet(workbook, worksheet, 'Data Santri');
             const content = window.XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
@@ -4068,6 +4067,18 @@
             link.click();
             link.remove();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function getInstitutionAutoPin() {
+            const institutionName = remoteInstitutions.find(institution => institution.id === remoteInstitutionId)?.name || 'Lembaga';
+            const words = institutionName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]+/gi) || [];
+            const initials = words
+                .map((word, index) => index === 0 && word.toUpperCase() === 'PP' ? 'PP' : word[0])
+                .join('')
+                .toUpperCase();
+            const fallback = words.join('').slice(0, 3).toUpperCase();
+            const abbreviation = (initials.length >= 3 ? initials : fallback.length >= 3 ? fallback : 'LBG').slice(0, 69);
+            return `${abbreviation}123`;
         }
 
         async function readSantriImportRows(file) {
@@ -4125,6 +4136,7 @@
                 const seenNis = new Set();
                 const students = [];
                 const errors = [];
+                const pin = getInstitutionAutoPin();
                 const getValue = (row, key) => {
                     const columnIndex = headerIndexes.get(key);
                     return columnIndex === undefined ? '' : String(row[columnIndex] ?? '').trim();
@@ -4132,7 +4144,7 @@
 
                 dataRows.forEach((row, index) => {
                     const rowNumber = index + 2;
-                    if (row.length > headers.length) {
+                    if (row.length > records[0].length) {
                         errors.push(`Baris ${rowNumber}: jumlah kolom melebihi header.`);
                         return;
                     }
@@ -4141,7 +4153,6 @@
                         const name = getValue(row, 'nama');
                         const room = getValue(row, 'kamar');
                         const wali = getValue(row, 'wali');
-                        const pin = getValue(row, 'pin');
                         if (!nis || nis.length > 30 || !/^[A-Z0-9._-]+$/.test(nis)) {
                             throw new Error(`Baris ${rowNumber}: NIS kosong atau formatnya tidak valid.`);
                         }
@@ -4150,8 +4161,6 @@
                         if (!name || name.length > 100 || /[\r\n]/.test(name)) throw new Error(`Baris ${rowNumber}: nama tidak valid (maksimal 100 karakter).`);
                         if (!room || room.length > 100 || /[\r\n]/.test(room)) throw new Error(`Baris ${rowNumber}: kamar tidak valid (maksimal 100 karakter).`);
                         if (!wali || wali.length > 100 || /[\r\n]/.test(wali)) throw new Error(`Baris ${rowNumber}: nama wali tidak valid (maksimal 100 karakter).`);
-                        if (pin.length < 6 || pin.length > 72) throw new Error(`Baris ${rowNumber}: PIN harus 6-72 karakter.`);
-
                         students.push({
                             nis,
                             name,
@@ -4194,6 +4203,7 @@
             const students = pendingSantriImport;
             const button = document.getElementById('santri-import-submit');
             const previousLabel = button.textContent;
+            let loginPin = students[0].pin;
             button.disabled = true;
             button.textContent = 'Mengimpor...';
             try {
@@ -4206,6 +4216,13 @@
                         expectedRevision: remoteRevision,
                         students,
                     });
+                    if (result.loginPin === undefined) {
+                        loginPin = getInstitutionAutoPin();
+                    } else if (typeof result.loginPin !== 'string' || result.loginPin.length < 6) {
+                        throw new Error('PIN otomatis berhasil dibuat, tetapi tidak dapat ditampilkan. Hubungi admin sebelum membagikan akses.');
+                    } else {
+                        loginPin = result.loginPin;
+                    }
                     db.santri = [
                         ...db.santri,
                         ...students.map(({ pin, ...student }) => student),
@@ -4227,7 +4244,7 @@
 
                 refreshPetugasViews();
                 closeSantriImportModal();
-                showToast(`${students.length} santri berhasil diimpor.`, 'success');
+                showToast(`${students.length} santri ditambahkan. PIN wali: ${loginPin}`, 'success');
             } catch (error) {
                 console.error('Bulk student import failed:', error);
                 showToast(error.message || 'Impor santri gagal. Tidak ada akun baru yang disimpan.', 'error');

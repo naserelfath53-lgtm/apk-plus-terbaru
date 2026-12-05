@@ -74,6 +74,17 @@ function requiredNonNegativeInteger(value: unknown, label: string): number {
     return value;
 }
 
+function institutionStudentPin(institutionName: string): string {
+    const words = institutionName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]+/gi) ?? [];
+    const initials = words
+        .map((word, index) => index === 0 && word.toUpperCase() === 'PP' ? 'PP' : word[0])
+        .join('')
+        .toUpperCase();
+    const fallback = words.join('').slice(0, 3).toUpperCase();
+    const abbreviation = (initials.length >= 3 ? initials : fallback.length >= 3 ? fallback : 'LBG').slice(0, 69);
+    return `${abbreviation}123`;
+}
+
 function getLegacyImport(value: unknown, rootUsername: string): LegacyImport {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
         throw new HttpError(400, 'Data lokal tidak valid untuk dipindahkan.');
@@ -653,6 +664,14 @@ Deno.serve(async (request) => {
             if (!Array.isArray(body.students) || body.students.length === 0 || body.students.length > 200) {
                 throw new HttpError(400, 'Impor harus berisi 1 sampai 200 santri.');
             }
+            const { data: institution, error: institutionError } = await serviceClient
+                .from('institutions')
+                .select('name')
+                .eq('id', institutionId)
+                .maybeSingle();
+            if (institutionError) throw institutionError;
+            if (!institution) throw new HttpError(404, 'Lembaga tidak ditemukan.');
+            const loginPin = institutionStudentPin(institution.name);
             const expectedRevision = requiredNonNegativeInteger(body.expectedRevision, 'Versi data');
             const seenNis = new Set<string>();
             const students = body.students.map((entry, index) => {
@@ -673,7 +692,7 @@ Deno.serve(async (request) => {
                     wali: requiredText(student.wali, `Nama wali baris ${index + 1}`, 100),
                     initialBalance: requiredNonNegativeInteger(student.initialBalance, `Saldo awal baris ${index + 1}`),
                     dailyLimit: requiredNonNegativeInteger(student.dailyLimit, `Batas jajan baris ${index + 1}`),
-                    pin: requiredPassword(student.pin, `PIN baris ${index + 1}`, 6, 72),
+                    pin: loginPin,
                 };
             });
 
@@ -750,7 +769,7 @@ Deno.serve(async (request) => {
                     .maybeSingle();
                 if (updateError) throw updateError;
                 if (!updatedRow) throw new HttpError(409, 'Data berubah saat impor. Akun yang baru dibuat dibatalkan; muat ulang dan coba lagi.');
-                return jsonResponse({ imported: students.length, revision: updatedRow.revision });
+                return jsonResponse({ imported: students.length, revision: updatedRow.revision, loginPin });
             } catch (error) {
                 await deleteAuthUsers(createdUsers);
                 throw error;
