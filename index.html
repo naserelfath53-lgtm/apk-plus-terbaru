@@ -14,6 +14,8 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS for direct Excel imports -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <!-- Supabase client -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js"></script>
@@ -734,7 +736,7 @@
             <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-slate-800">
                 <div>
                     <h3 class="text-base font-bold text-white">Tambah Banyak Santri</h3>
-                    <p class="text-xs text-slate-400">Ikuti 3 langkah singkat berikut.</p>
+                    <p class="text-xs text-slate-400">Isi template dan unggah file Excel. Tidak perlu ubah ke CSV.</p>
                 </div>
                 <button type="button" onclick="closeSantriImportModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" aria-label="Tutup impor santri">
                     <i data-lucide="x" class="w-4 h-4"></i>
@@ -742,10 +744,10 @@
             </div>
             <div class="space-y-3.5">
                 <section class="rounded-xl border border-slate-700 bg-slate-900/80 p-3.5">
-                    <h4 class="text-xs font-bold text-white"><span class="mr-1.5 text-emerald-300">1.</span>Unduh format isian</h4>
-                    <p class="mt-1 text-[11px] leading-relaxed text-slate-400">Template berisi judul kolom yang diperlukan. Buka dengan Excel atau Google Sheets.</p>
-                    <button type="button" onclick="downloadSantriCsvTemplate()" class="mt-2.5 px-3.5 py-2 rounded-lg text-xs font-bold text-emerald-200 bg-emerald-500/15 border border-emerald-500/30 hover:bg-emerald-500/25">
-                        Unduh Template
+                    <h4 class="text-xs font-bold text-white"><span class="mr-1.5 text-emerald-300">1.</span>Unduh template Excel</h4>
+                    <p class="mt-1 text-[11px] leading-relaxed text-slate-400">Template sudah punya judul kolom yang benar.</p>
+                    <button type="button" onclick="downloadSantriExcelTemplate()" class="mt-2.5 px-3.5 py-2 rounded-lg text-xs font-bold text-emerald-200 bg-emerald-500/15 border border-emerald-500/30 hover:bg-emerald-500/25">
+                        Unduh Template Excel
                     </button>
                 </section>
                 <section class="rounded-xl border border-slate-700 bg-slate-900/80 p-3.5">
@@ -762,12 +764,12 @@
                     <p class="mt-2 text-[10px] leading-relaxed text-slate-400">Contoh angka tanpa titik/koma: saldo <strong class="text-slate-300">0</strong>, batas jajan <strong class="text-slate-300">25000</strong>. Atur kolom NIS dan PIN sebagai teks agar angka nol di depan tidak hilang.</p>
                 </section>
                 <section class="rounded-xl border border-slate-700 bg-slate-900/80 p-3.5">
-                    <h4 class="text-xs font-bold text-white"><span class="mr-1.5 text-emerald-300">3.</span>Simpan dan pilih file</h4>
-                    <p class="mt-1 text-[11px] leading-relaxed text-slate-400">Excel: File → Simpan Sebagai → CSV UTF-8. Google Sheets: File → Download → CSV. Maksimal 200 santri per file. PIN menjadi password login wali.</p>
+                    <h4 class="text-xs font-bold text-white"><span class="mr-1.5 text-emerald-300">3.</span>Pilih file Excel</h4>
+                    <p class="mt-1 text-[11px] leading-relaxed text-slate-400">Simpan file Excel lalu unggah di sini. Maksimal 200 santri per file. PIN menjadi password login wali.</p>
                     <div class="mt-2.5 flex flex-wrap items-center gap-3">
-                        <label for="santri-import-file" class="cursor-pointer rounded-lg border border-slate-600 bg-slate-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700">Pilih File CSV</label>
+                        <label for="santri-import-file" class="cursor-pointer rounded-lg border border-slate-600 bg-slate-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700">Pilih File Excel</label>
                         <span id="santri-import-filename" class="text-[11px] text-slate-400">Belum ada file dipilih</span>
-                        <input id="santri-import-file" type="file" accept=".csv,text/csv" onchange="prepareSantriCsv(event)" class="sr-only">
+                        <input id="santri-import-file" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onchange="prepareSantriFile(event)" class="sr-only">
                     </div>
                 </section>
                 <div id="santri-import-summary" class="hidden max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-700 bg-slate-950 p-3 text-xs text-slate-200"></div>
@@ -4022,19 +4024,76 @@
             submitButton.textContent = 'Tambahkan Santri';
         }
 
-        function downloadSantriCsvTemplate() {
-            const template = '\uFEFFNIS / ID Santri,Nama Santri,Kamar,Nama Wali,Saldo Awal (Rp),Batas Jajan Harian (Rp),PIN Login Wali\r\n';
-            const url = URL.createObjectURL(new Blob([template], { type: 'text/csv;charset=utf-8' }));
+        function downloadSantriExcelTemplate() {
+            if (!window.XLSX) {
+                showToast('Template Excel belum dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.', 'error');
+                return;
+            }
+            const headers = [
+                'NIS / ID Santri',
+                'Nama Santri',
+                'Kamar',
+                'Nama Wali',
+                'Saldo Awal (Rp)',
+                'Batas Jajan Harian (Rp)',
+                'PIN Login Wali',
+            ];
+            const worksheet = window.XLSX.utils.aoa_to_sheet([headers]);
+            worksheet['!cols'] = [
+                { wch: 20 },
+                { wch: 28 },
+                { wch: 18 },
+                { wch: 28 },
+                { wch: 20 },
+                { wch: 25 },
+                { wch: 20 },
+            ];
+            worksheet['!autofilter'] = { ref: 'A1:G1' };
+            for (let row = 2; row <= 201; row++) {
+                for (const column of ['A', 'G']) {
+                    worksheet[`${column}${row}`] = { t: 's', v: '', z: '@' };
+                }
+            }
+            worksheet['!ref'] = 'A1:G201';
+            const workbook = window.XLSX.utils.book_new();
+            window.XLSX.utils.book_append_sheet(workbook, worksheet, 'Data Santri');
+            const content = window.XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+            const url = URL.createObjectURL(new Blob([content], {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            }));
             const link = document.createElement('a');
             link.href = url;
-            link.download = 'template-impor-santri.csv';
+            link.download = 'template-impor-santri.xlsx';
             document.body.appendChild(link);
             link.click();
             link.remove();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
-        async function prepareSantriCsv(event) {
+        async function readSantriImportRows(file) {
+            if (/\.csv$/i.test(file.name)) {
+                return parseCsvRecords(await file.text());
+            }
+            if (/\.xlsx$/i.test(file.name)) {
+                if (!window.XLSX) {
+                    throw new Error('Pembaca Excel belum termuat. Periksa koneksi internet lalu muat ulang halaman.');
+                }
+                const workbook = window.XLSX.read(await file.arrayBuffer(), { type: 'array' });
+                const firstSheetName = workbook.SheetNames[0];
+                if (!firstSheetName) throw new Error('File Excel tidak memiliki lembar kerja.');
+                const rows = window.XLSX.utils.sheet_to_json(workbook.Sheets[firstSheetName], {
+                    header: 1,
+                    raw: true,
+                    defval: '',
+                });
+                return rows
+                    .map(row => row.map(value => value == null ? '' : String(value)))
+                    .filter(row => row.some(value => value.trim()));
+            }
+            throw new Error('Pilih file Excel (.xlsx) atau CSV.');
+        }
+
+        async function prepareSantriFile(event) {
             pendingSantriImport = null;
             const submitButton = document.getElementById('santri-import-submit');
             submitButton.disabled = true;
@@ -4045,8 +4104,8 @@
                 return;
             }
             document.getElementById('santri-import-filename').textContent = file.name;
-            if (!/\.csv$/i.test(file.name)) {
-                setSantriImportSummary(`File "${file.name}" bukan CSV. Simpan atau ekspor file sebagai CSV UTF-8, lalu pilih kembali.`, true);
+            if (!/\.(xlsx|csv)$/i.test(file.name)) {
+                setSantriImportSummary(`File "${file.name}" bukan file Excel (.xlsx) atau CSV.`, true);
                 return;
             }
             if (file.size > 2 * 1024 * 1024) {
@@ -4056,11 +4115,11 @@
 
             setSantriImportSummary(`Mendeteksi dan memeriksa file "${file.name}"...`);
             try {
-                const records = parseCsvRecords(await file.text());
-                if (records.length < 2) throw new Error('CSV harus berisi header dan minimal satu baris santri.');
+                const records = await readSantriImportRows(file);
+                if (records.length < 2) throw new Error('File harus berisi judul kolom dan minimal satu baris santri.');
 
                 const dataRows = records.slice(1);
-                if (dataRows.length > 200) throw new Error('Maksimal 200 santri per file. Bagi data ke beberapa file CSV.');
+                if (dataRows.length > 200) throw new Error('Maksimal 200 santri per file. Bagi data ke beberapa file.');
                 const headerIndexes = buildCsvHeaderIndexes(records[0], dataRows);
                 const existingNis = new Set(db.santri.map(student => student.nis.toUpperCase()));
                 const seenNis = new Set();
@@ -4108,7 +4167,7 @@
                     }
                 });
 
-                if (!dataRows.length) errors.push('CSV tidak memiliki baris data santri.');
+                if (!dataRows.length) errors.push('File tidak memiliki baris data santri.');
                 if (errors.length) {
                     const shownErrors = errors.slice(0, 30);
                     setSantriImportSummary(
